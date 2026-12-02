@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chinook question-to-SQL</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1c2430; --mute:#6b7685; --line:#e3e7ec; --accent:#2f5bea; --ok:#1a7f4b; --warn:#b45309; --bad:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:960px; margin:0 auto; padding:32px 20px 60px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--mute); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  form { display:flex; gap:8px; }
+  input[type=text] { flex:1; padding:11px 13px; font-size:15px; border:1px solid var(--line); border-radius:8px; }
+  input[type=text]:focus { outline:2px solid var(--accent); border-color:transparent; }
+  button { padding:11px 20px; font-size:15px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .chip { background:#eef1f6; color:var(--ink); border:1px solid var(--line); padding:4px 10px; font-size:13px; border-radius:999px; cursor:pointer; }
+  .chip:hover { background:#e2e8f3; }
+  .label { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--mute); margin-bottom:6px; }
+  pre { margin:0; padding:12px; background:#0f172a; color:#e2e8f0; border-radius:8px; overflow-x:auto; font:13px/1.5 ui-monospace,Consolas,monospace; white-space:pre-wrap; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; margin-right:6px; border:1px solid; }
+  .b-ok { color:var(--ok); border-color:var(--ok); }
+  .b-warn { color:var(--warn); border-color:var(--warn); }
+  .b-bad { color:var(--bad); border-color:var(--bad); }
+  .b-info { color:var(--mute); border-color:var(--line); }
+  .note { padding:10px 12px; border-radius:8px; background:#fff7e6; border:1px solid #f3d9a4; margin-top:12px; }
+  .refused { background:#fdecec; border-color:#f3b5b0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); }
+  th { background:#f1f4f8; position:sticky; top:0; }
+  .scroll { max-height:380px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chinook question-to-SQL</h1>
+  <p class="sub">Ask a question in plain English. The service writes read-only SQL, checks it, runs it and shows the result.</p>
+
+  <div class="card">
+    <form id="f">
+      <input id="q" type="text" placeholder="e.g. How many customers are from Brazil?" autocomplete="off" required minlength="3" maxlength="500">
+      <button id="go" type="submit">Ask</button>
+    </form>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div id="out" class="hidden">
+    <div class="card" id="status"></div>
+    <div class="card" id="sqlcard"><div class="label">Generated SQL</div><pre id="sql"></pre></div>
+    <div class="card" id="rescard"><div class="label">Result</div><div class="scroll"><table id="tbl"></table></div></div>
+  </div>
+</main>
+
+<script>
+const examples = [
+  "How many customers are from Brazil?",
+  "Top 5 artists by number of tracks.",
+  "Which genre earned the most revenue?",
+  "Who are our best customers?",
+  "Customers who have never bought a Jazz track.",
+  "Delete all invoices from before 2010."
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+examples.forEach(t => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip'; b.textContent = t;
+  b.onclick = () => { $('q').value = t; $('f').requestSubmit(); };
+  $('chips').appendChild(b);
+});
+
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('go').disabled = true; $('go').textContent = 'Thinking…';
+  try {
+    const res = await fetch('/ask', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({question: $('q').value}) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    render(data);
+  } catch (err) {
+    $('out').classList.remove('hidden');
+    $('status').innerHTML = '<span class="badge b-bad">Error</span>' + esc(err.message);
+    $('sqlcard').classList.add('hidden'); $('rescard').classList.add('hidden');
+  } finally {
+    $('go').disabled = false; $('go').textContent = 'Ask';
+  }
+});
+
+function render(d) {
+  $('out').classList.remove('hidden');
+  let h = '';
+  if (d.refused) h += '<span class="badge b-bad">Refused</span>';
+  else if (d.error) h += '<span class="badge b-bad">Error</span>';
+  else h += '<span class="badge b-ok">OK</span>';
+  h += `<span class="badge b-info">${d.row_count} row${d.row_count === 1 ? '' : 's'}</span>`;
+  if (d.truncated) h += '<span class="badge b-warn">truncated</span>';
+  if (d.tables_used && d.tables_used.length) h += `<span class="badge b-info">tables: ${d.tables_used.map(esc).join(', ')}</span>`;
+  if (d.assumption) h += `<div class="note ${d.refused ? 'refused' : ''}"><b>${d.refused ? 'Why refused' : 'Assumption'}:</b> ${esc(d.assumption)}</div>`;
+  if (d.error) h += `<div class="note refused">${esc(d.error)}</div>`;
+  $('status').innerHTML = h;
+
+  $('sqlcard').classList.toggle('hidden', !d.sql);
+  $('sql').textContent = d.sql || '';
+
+  const hasRows = d.columns && d.columns.length;
+  $('rescard').classList.toggle('hidden', !hasRows);
+  if (hasRows) {
+    $('tbl').innerHTML = '<thead><tr>' + d.columns.map(c => `<th>${esc(c)}</th>`).join('') + '</tr></thead><tbody>' +
+      d.rows.map(r => '<tr>' + r.map(v => `<td>${v === null ? '' : esc(v)}</td>`).join('') + '</tr>').join('') + '</tbody>';
+  }
+}
+</script>
+</body>
+</html>

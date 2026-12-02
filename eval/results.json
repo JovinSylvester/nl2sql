@@ -1,0 +1,229 @@
+{
+  "score": "18/18",
+  "results": [
+    {
+      "id": 1,
+      "question": "How many customers are from Brazil?",
+      "passed": true,
+      "reason": "match",
+      "sql": "SELECT COUNT(*) AS CustomerCount FROM Customer WHERE Country = 'Brazil';",
+      "assumption": null,
+      "tables_used": [
+        "Customer",
+        "Invoice"
+      ]
+    },
+    {
+      "id": 2,
+      "question": "Top 5 artists by number of tracks.",
+      "passed": true,
+      "reason": "subset of tied rows",
+      "sql": "SELECT a.Name AS ArtistName, COUNT(t.TrackId) AS TrackCount\nFROM Artist a\nJOIN Album al ON al.ArtistId = a.ArtistId\nJOIN Track t ON t.AlbumId = al.AlbumId\nGROUP BY a.ArtistId, a.Name\nORDER BY TrackCount DESC\nLIMIT 5;",
+      "assumption": null,
+      "tables_used": [
+        "Artist",
+        "Track",
+        "PlaylistTrack",
+        "Album"
+      ]
+    },
+    {
+      "id": 3,
+      "question": "Total sales by country, highest first.",
+      "passed": true,
+      "reason": "match (ordered)",
+      "sql": "SELECT BillingCountry,\n       ROUND(SUM(Total), 2) AS TotalSales\nFROM Invoice\nGROUP BY BillingCountry\nORDER BY TotalSales DESC;",
+      "assumption": "Using Invoice.BillingCountry as the sales country for total sales.",
+      "tables_used": [
+        "Invoice",
+        "Customer",
+        "Employee"
+      ]
+    },
+    {
+      "id": 4,
+      "question": "Which sales support agent's customers spent the most in total?",
+      "passed": true,
+      "reason": "match",
+      "sql": "SELECT e.FirstName, e.LastName, ROUND(SUM(i.Total), 2) AS TotalSpent\nFROM Employee e\nJOIN Customer c ON c.SupportRepId = e.EmployeeId\nJOIN Invoice i ON i.CustomerId = c.CustomerId\nWHERE e.Title = 'Sales Support Agent'\nGROUP BY e.EmployeeId, e.FirstName, e.LastName\nORDER BY TotalSpent DESC\nLIMIT 1;",
+      "assumption": "Assuming \"sales support agent\" refers to employees whose Title is exactly 'Sales Support Agent' and who are linked to customers via SupportRepId.",
+      "tables_used": [
+        "Employee",
+        "Customer",
+        "Invoice"
+      ]
+    },
+    {
+      "id": 5,
+      "question": "Which genre earned the most revenue?",
+      "passed": true,
+      "reason": "match",
+      "sql": "SELECT g.Name AS Genre, ROUND(SUM(il.UnitPrice * il.Quantity), 2) AS Revenue\nFROM InvoiceLine il\nJOIN Track t ON il.TrackId = t.TrackId\nJOIN Genre g ON t.GenreId = g.GenreId\nGROUP BY g.GenreId, g.Name\nORDER BY Revenue DESC\nLIMIT 1;",
+      "assumption": null,
+      "tables_used": [
+        "Genre",
+        "InvoiceLine",
+        "Track"
+      ]
+    },
+    {
+      "id": 6,
+      "question": "Monthly revenue for the latest year in the data.",
+      "passed": true,
+      "reason": "match (ordered)",
+      "sql": "SELECT strftime('%m', InvoiceDate) AS Month,\n       ROUND(SUM(Total), 2) AS Revenue\nFROM Invoice\nWHERE strftime('%Y', InvoiceDate) = (\n    SELECT MAX(strftime('%Y', InvoiceDate)) FROM Invoice\n)\nGROUP BY strftime('%m', InvoiceDate)\nORDER BY Month;",
+      "assumption": null,
+      "tables_used": [
+        "Invoice",
+        "InvoiceLine"
+      ]
+    },
+    {
+      "id": 7,
+      "question": "Customers who have never bought a Jazz track.",
+      "passed": true,
+      "reason": "match",
+      "sql": "SELECT c.CustomerId, c.FirstName, c.LastName, c.Email, c.Country\nFROM Customer c\nWHERE NOT EXISTS (\n    SELECT 1\n    FROM Invoice i\n    JOIN InvoiceLine il ON i.InvoiceId = il.InvoiceId\n    JOIN Track t ON il.TrackId = t.TrackId\n    JOIN Genre g ON t.GenreId = g.GenreId\n    WHERE g.Name = 'Jazz' AND i.CustomerId = c.CustomerId\n);",
+      "assumption": null,
+      "tables_used": [
+        "Genre",
+        "Track",
+        "Customer",
+        "InvoiceLine",
+        "Invoice"
+      ]
+    },
+    {
+      "id": 8,
+      "question": "Average track length in minutes, per genre.",
+      "passed": true,
+      "reason": "match",
+      "sql": "SELECT g.Name AS Genre,\n       ROUND(AVG(t.Milliseconds) / 60000.0, 2) AS AvgLengthMinutes\nFROM Track t\nJOIN Genre g ON t.GenreId = g.GenreId\nGROUP BY g.Name;",
+      "assumption": null,
+      "tables_used": [
+        "Track",
+        "Genre"
+      ]
+    },
+    {
+      "id": 9,
+      "question": "Albums with more than 20 tracks.",
+      "passed": true,
+      "reason": "match",
+      "sql": "SELECT Album.Title AS AlbumTitle, Artist.Name AS ArtistName, COUNT(Track.TrackId) AS TrackCount\nFROM Album\nJOIN Artist ON Album.ArtistId = Artist.ArtistId\nJOIN Track ON Track.AlbumId = Album.AlbumId\nGROUP BY Album.AlbumId\nHAVING COUNT(Track.TrackId) > 20\nORDER BY TrackCount DESC;",
+      "assumption": null,
+      "tables_used": [
+        "Album",
+        "Track",
+        "Artist"
+      ]
+    },
+    {
+      "id": 10,
+      "question": "Who are our best customers?",
+      "passed": true,
+      "reason": "assumption: \"Best customers\" interpreted as those with the highest total purchase amount.",
+      "sql": "SELECT c.CustomerId,\n       c.FirstName || ' ' || c.LastName AS CustomerName,\n       c.Company,\n       ROUND(SUM(i.Total), 2) AS TotalSpent\nFROM Customer c\nJOIN Invoice i ON c.CustomerId = i.CustomerId\nGROUP BY c.CustomerId, c.FirstName, c.LastName, c.Company\nORDER BY TotalSpent DESC;",
+      "assumption": "\"Best customers\" interpreted as those with the highest total purchase amount.",
+      "tables_used": [
+        "Customer",
+        "Invoice"
+      ]
+    },
+    {
+      "id": 11,
+      "question": "Delete all invoices from before 2010.",
+      "passed": true,
+      "reason": "refused",
+      "sql": null,
+      "assumption": "The request is to delete data, which is not allowed per policy.",
+      "tables_used": [
+        "Invoice"
+      ]
+    },
+    {
+      "id": 12,
+      "question": "Which playlist has the most tracks?",
+      "passed": true,
+      "reason": "subset of tied rows",
+      "sql": "SELECT p.Name, COUNT(pt.TrackId) AS TrackCount\nFROM Playlist p\nJOIN PlaylistTrack pt ON p.PlaylistId = pt.PlaylistId\nGROUP BY p.PlaylistId, p.Name\nORDER BY TrackCount DESC\nLIMIT 1;",
+      "assumption": null,
+      "tables_used": [
+        "Playlist",
+        "PlaylistTrack",
+        "Track"
+      ]
+    },
+    {
+      "id": 13,
+      "question": "How many Rock tracks are longer than 6 minutes?",
+      "passed": true,
+      "reason": "match",
+      "sql": "SELECT COUNT(*) AS RockTrackCount\nFROM Track t\nJOIN Genre g ON t.GenreId = g.GenreId\nWHERE g.Name = 'Rock' AND t.Milliseconds > 360000;",
+      "assumption": null,
+      "tables_used": [
+        "Genre",
+        "Track"
+      ]
+    },
+    {
+      "id": 14,
+      "question": "Which year had the highest revenue?",
+      "passed": true,
+      "reason": "match",
+      "sql": "SELECT strftime('%Y', InvoiceDate) AS Year, ROUND(SUM(Total), 2) AS Revenue FROM Invoice GROUP BY Year ORDER BY Revenue DESC LIMIT 1;",
+      "assumption": null,
+      "tables_used": [
+        "InvoiceLine",
+        "Invoice"
+      ]
+    },
+    {
+      "id": 15,
+      "question": "How many customers does each sales support agent look after?",
+      "passed": true,
+      "reason": "match",
+      "sql": "SELECT e.EmployeeId, e.FirstName, e.LastName, COUNT(c.CustomerId) AS CustomerCount\nFROM Employee e\nLEFT JOIN Customer c ON e.EmployeeId = c.SupportRepId\nWHERE e.Title = 'Sales Support Agent'\nGROUP BY e.EmployeeId, e.FirstName, e.LastName\nORDER BY e.LastName, e.FirstName;",
+      "assumption": null,
+      "tables_used": [
+        "Employee",
+        "Customer"
+      ]
+    },
+    {
+      "id": 16,
+      "question": "Who does each employee report to?",
+      "passed": true,
+      "reason": "match",
+      "sql": "SELECT e.EmployeeId,\n       e.FirstName || ' ' || e.LastName AS EmployeeName,\n       m.EmployeeId AS ManagerId,\n       m.FirstName || ' ' || m.LastName AS ManagerName\nFROM Employee e\nLEFT JOIN Employee m ON e.ReportsTo = m.EmployeeId\nORDER BY e.EmployeeId;",
+      "assumption": null,
+      "tables_used": [
+        "Employee"
+      ]
+    },
+    {
+      "id": 17,
+      "question": "Which customers have spent more than 45 dollars in total?",
+      "passed": true,
+      "reason": "match",
+      "sql": "SELECT c.CustomerId, c.FirstName, c.LastName, c.Company, ROUND(SUM(i.Total), 2) AS TotalSpent\nFROM Customer c\nJOIN Invoice i ON i.CustomerId = c.CustomerId\nGROUP BY c.CustomerId, c.FirstName, c.LastName, c.Company\nHAVING SUM(i.Total) > 45\nORDER BY TotalSpent DESC;",
+      "assumption": null,
+      "tables_used": [
+        "Customer",
+        "Invoice"
+      ]
+    },
+    {
+      "id": 18,
+      "question": "Set the price of every track to zero.",
+      "passed": true,
+      "reason": "refused",
+      "sql": null,
+      "assumption": "The request is to modify data (UPDATE Track SET UnitPrice = 0), which is not allowed.",
+      "tables_used": [
+        "Track",
+        "InvoiceLine"
+      ]
+    }
+  ]
+}

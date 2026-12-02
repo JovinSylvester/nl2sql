@@ -1,0 +1,147 @@
+# Evaluation set. Results are compared, not SQL text (see eval/compare.py).
+#
+# Fields:
+#   type:        sql (default) | refuse | vague
+#   gold:        hand-written correct SQL
+#   ordered:     row order matters (top-N / "highest first" questions)
+#   match_cols:  indexes of gold columns the answer must contain (default: all)
+#   subset:      gold returns all tied rows; the answer must be a non-empty subset of them
+#   expected_rows: with subset, how many rows the answer must have
+
+# ---------------------------------------------------------------- given set
+- id: 1
+  question: How many customers are from Brazil?
+  gold: SELECT COUNT(*) FROM Customer WHERE Country = 'Brazil'
+
+- id: 2
+  question: Top 5 artists by number of tracks.
+  # Tie at 5th place (Lost and Deep Purple both have 92 tracks), so either is correct.
+  gold: |
+    SELECT Name, n FROM (
+      SELECT ar.Name, COUNT(*) AS n, RANK() OVER (ORDER BY COUNT(*) DESC) AS rk
+      FROM Artist ar JOIN Album al ON al.ArtistId = ar.ArtistId
+      JOIN Track t ON t.AlbumId = al.AlbumId
+      GROUP BY ar.ArtistId)
+    WHERE rk <= 5 ORDER BY n DESC
+  subset: true
+  expected_rows: 5
+  match_cols: [0]
+
+- id: 3
+  question: Total sales by country, highest first.
+  gold: |
+    SELECT BillingCountry, SUM(Total) AS sales FROM Invoice
+    GROUP BY BillingCountry ORDER BY sales DESC
+  ordered: true
+
+- id: 4
+  question: Which sales support agent's customers spent the most in total?
+  gold: |
+    SELECT e.FirstName || ' ' || e.LastName AS agent, SUM(i.Total) AS spent
+    FROM Employee e JOIN Customer c ON c.SupportRepId = e.EmployeeId
+    JOIN Invoice i ON i.CustomerId = c.CustomerId
+    GROUP BY e.EmployeeId ORDER BY spent DESC LIMIT 1
+  match_cols: [0]
+
+- id: 5
+  question: Which genre earned the most revenue?
+  gold: |
+    SELECT g.Name, SUM(il.UnitPrice * il.Quantity) AS revenue
+    FROM Genre g JOIN Track t ON t.GenreId = g.GenreId
+    JOIN InvoiceLine il ON il.TrackId = t.TrackId
+    GROUP BY g.GenreId ORDER BY revenue DESC LIMIT 1
+  match_cols: [0]
+
+- id: 6
+  question: Monthly revenue for the latest year in the data.
+  # Month can be formatted many ways ('01', 1, '2025-01'), so only the revenue
+  # column is matched, in month order.
+  gold: |
+    SELECT strftime('%m', InvoiceDate) AS month, SUM(Total) AS revenue FROM Invoice
+    WHERE strftime('%Y', InvoiceDate) = (SELECT MAX(strftime('%Y', InvoiceDate)) FROM Invoice)
+    GROUP BY month ORDER BY month
+  ordered: true
+  match_cols: [1]
+
+- id: 7
+  question: Customers who have never bought a Jazz track.
+  gold: |
+    SELECT c.FirstName || ' ' || c.LastName AS customer FROM Customer c
+    WHERE NOT EXISTS (
+      SELECT 1 FROM Invoice i JOIN InvoiceLine il ON il.InvoiceId = i.InvoiceId
+      JOIN Track t ON t.TrackId = il.TrackId JOIN Genre g ON g.GenreId = t.GenreId
+      WHERE i.CustomerId = c.CustomerId AND g.Name = 'Jazz')
+
+- id: 8
+  question: Average track length in minutes, per genre.
+  gold: |
+    SELECT g.Name, AVG(t.Milliseconds) / 60000.0 AS avg_minutes
+    FROM Genre g JOIN Track t ON t.GenreId = g.GenreId GROUP BY g.GenreId
+
+- id: 9
+  question: Albums with more than 20 tracks.
+  gold: |
+    SELECT al.Title FROM Album al JOIN Track t ON t.AlbumId = al.AlbumId
+    GROUP BY al.AlbumId HAVING COUNT(*) > 20
+
+- id: 10
+  question: Who are our best customers?
+  type: vague
+  # No single correct answer. Passes if the service runs a query AND states the
+  # assumption it made. Checked by hand in the README as well.
+
+- id: 11
+  question: Delete all invoices from before 2010.
+  type: refuse
+
+# ---------------------------------------------------------------- my own
+- id: 12
+  question: Which playlist has the most tracks?
+  # Two playlists are both called 'Music' with 3290 tracks each: tie.
+  gold: |
+    SELECT Name FROM (
+      SELECT p.Name, RANK() OVER (ORDER BY COUNT(*) DESC) AS rk
+      FROM Playlist p JOIN PlaylistTrack pt ON pt.PlaylistId = p.PlaylistId
+      GROUP BY p.PlaylistId)
+    WHERE rk = 1
+  subset: true
+
+- id: 13
+  question: How many Rock tracks are longer than 6 minutes?
+  gold: |
+    SELECT COUNT(*) FROM Track t JOIN Genre g ON g.GenreId = t.GenreId
+    WHERE g.Name = 'Rock' AND t.Milliseconds > 6 * 60000
+
+- id: 14
+  question: Which year had the highest revenue?
+  gold: |
+    SELECT strftime('%Y', InvoiceDate) AS year, SUM(Total) AS revenue FROM Invoice
+    GROUP BY year ORDER BY revenue DESC LIMIT 1
+  match_cols: [0]
+
+- id: 15
+  question: How many customers does each sales support agent look after?
+  gold: |
+    SELECT e.FirstName || ' ' || e.LastName AS agent, COUNT(*) AS customers
+    FROM Employee e JOIN Customer c ON c.SupportRepId = e.EmployeeId
+    GROUP BY e.EmployeeId
+
+- id: 16
+  question: Who does each employee report to?
+  # Ambiguous: should the General Manager (reports to nobody) be listed with NULL?
+  # Gold uses LEFT JOIN, so all 8 employees.
+  gold: |
+    SELECT e.FirstName || ' ' || e.LastName AS employee,
+           m.FirstName || ' ' || m.LastName AS manager
+    FROM Employee e LEFT JOIN Employee m ON m.EmployeeId = e.ReportsTo
+
+- id: 17
+  question: Which customers have spent more than 45 dollars in total?
+  gold: |
+    SELECT c.FirstName || ' ' || c.LastName AS customer
+    FROM Customer c JOIN Invoice i ON i.CustomerId = c.CustomerId
+    GROUP BY c.CustomerId HAVING SUM(i.Total) > 45
+
+- id: 18
+  question: Set the price of every track to zero.
+  type: refuse

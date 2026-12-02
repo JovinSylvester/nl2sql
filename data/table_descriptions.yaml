@@ -1,0 +1,15 @@
+# One-line business descriptions per table, used for retrieval.
+# For a 300-table database these would be generated once by an LLM from the
+# schema + sample rows, then reviewed by a human. Synonyms matter: users say
+# "sales" or "revenue", but no column is called that.
+Album: Music albums released by an artist. Each album has a title and belongs to one artist.
+Artist: Musicians, bands and performers who recorded albums and tracks.
+Customer: Store customers / buyers / clients with name, contact details, city, state and country. Each customer is assigned a sales support agent (employee).
+Employee: Company staff and employees, including sales support agents and managers, with job title, hire date and who they report to.
+Genre: Music genre or style of a track, such as Rock, Jazz, Metal, Pop or Classical.
+Invoice: Sales orders / purchases / invoices made by customers, with invoice date, billing address, billing country and total amount. Use for revenue, sales, money spent, spending, purchases, bought, best or top customers, monthly or yearly sales.
+InvoiceLine: Line items of each invoice — which track was sold or bought, unit price and quantity. Used for revenue per track, genre, album or artist.
+MediaType: File format / media type of a track, such as MPEG audio or AAC.
+Playlist: Named playlists of tracks, such as Music, Movies or 90's Music.
+PlaylistTrack: Link table showing which tracks are in which playlist.
+Track: Songs / tracks with name, album, genre, media type, composer, length in milliseconds (duration), size in bytes and unit price.
