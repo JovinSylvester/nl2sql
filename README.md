@@ -4,14 +4,12 @@ FastAPI service that answers plain-English questions about the Chinook SQLite da
 
 ## Run it
 
-Three commands start the service:
+four commands start the service:
 
 ```bash
 pip install -r requirements.txt
 copy .env.example .env          # Windows (use cp on Mac/Linux); put your Groq/OpenAI/Gemini key in .env
 python -m uvicorn app.main:app --port 8000 # to run the code
-uvicorn app.main:app --reload   # UI at http://localhost:8000, API: POST /ask {"question": "..."}
-```
 
 Optional checks:
 
